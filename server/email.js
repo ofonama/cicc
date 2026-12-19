@@ -42,6 +42,60 @@ function getTransporter() {
   return transporter;
 }
 
+function getEmailProvider() {
+  const provider = process.env.EMAIL_PROVIDER?.trim().toLowerCase() || "smtp";
+  if (!["smtp", "resend"].includes(provider)) {
+    const error = new Error("EMAIL_PROVIDER must be either smtp or resend.");
+    error.code = "EEMAILCONFIG";
+    throw error;
+  }
+  return provider;
+}
+
+async function sendEmail(message) {
+  if (getEmailProvider() === "smtp") {
+    await getTransporter().sendMail(message);
+    return;
+  }
+
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  if (!apiKey) {
+    const error = new Error(
+      "RESEND_API_KEY must be configured when EMAIL_PROVIDER=resend.",
+    );
+    error.code = "ERESENDCONFIG";
+    throw error;
+  }
+
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(message),
+    signal: AbortSignal.timeout(20000),
+  });
+  const responseText = await response.text();
+  let responseBody = {};
+  try {
+    responseBody = responseText ? JSON.parse(responseText) : {};
+  } catch {
+    responseBody = {};
+  }
+
+  if (!response.ok) {
+    const error = new Error(
+      typeof responseBody.message === "string"
+        ? `Resend API rejected email: ${responseBody.message}`
+        : `Resend API request failed with status ${response.status}.`,
+    );
+    error.code = "ERESEND";
+    error.responseCode = response.status;
+    throw error;
+  }
+}
+
 function escapeHtml(value) {
   return String(value).replace(
     /[&<>"']/g,
@@ -57,16 +111,25 @@ function escapeHtml(value) {
 }
 
 function sender() {
+  const isResend = getEmailProvider() === "resend";
   const configuredFrom = process.env.EMAIL_FROM?.trim();
   const configuredAddress = configuredFrom?.match(/<([^<>]+)>/)?.[1];
   const address =
     configuredAddress ||
-    (configuredFrom?.includes("@") ? configuredFrom : process.env.SMTP_USER);
+    (configuredFrom?.includes("@")
+      ? configuredFrom
+      : isResend
+        ? undefined
+        : process.env.SMTP_USER);
 
   if (!address || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
-    throw new Error(
-      "Set EMAIL_FROM to a valid email address or configure a valid SMTP_USER.",
+    const error = new Error(
+      isResend
+        ? "Set EMAIL_FROM to a verified email address for Resend."
+        : "Set EMAIL_FROM to a valid email address or configure a valid SMTP_USER.",
     );
+    if (isResend) error.code = "ERESENDCONFIG";
+    throw error;
   }
   return `"Christ In-you Christian Centre" <${address}>`;
 }
@@ -150,7 +213,7 @@ export async function sendOwnerPasswordEmail({ name, email, password }) {
     ),
   ].join("");
 
-  await getTransporter().sendMail({
+  await sendEmail({
     from: sender(),
     to: email,
     subject: "Your Christ In-you Christian Centre website access",
@@ -178,7 +241,7 @@ export async function sendSubscriberWelcomeEmail({ name, email }) {
     `<p style="margin:24px 0 0;color:#526159;font-family:Georgia,'Times New Roman',serif;font-size:16px;line-height:1.6;">With appreciation,<br>Christ In-you Christian Centre</p>`,
   ].join("");
 
-  await getTransporter().sendMail({
+  await sendEmail({
     from: sender(),
     to: email,
     subject: "Thank you for subscribing to sermon updates",
@@ -206,7 +269,7 @@ export async function sendSermonEmail({ name, email, sermon }) {
     ),
   ].join("");
 
-  await getTransporter().sendMail({
+  await sendEmail({
     from: sender(),
     to: email,
     subject: `New sermon: ${sermon.title}`,

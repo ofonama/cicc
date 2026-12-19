@@ -62,7 +62,7 @@ The owner `password` column stores a bcrypt hash, not the plain-text password.
 ## Configuration and start
 
 1. Add the values from `server/.env.example` to `server/.env` (the project already has a `.env` containing `PORT=3700`).
-2. Set the MySQL connection values, a long unique `JWT_SECRET`, SMTP host/port/user/password, `OWNER_NAME`, `OWNER_EMAIL`, and the public `SITE_URL` in `server/.env`. The example uses Gmail SMTP over port 465 with TLS; use your provider's host and settings if you use another email service. For Gmail, use a Google App Password for `SMTP_PASSWORD`. `EMAIL_FROM` may be a valid mailbox address; if it is only a display label, the server uses `SMTP_USER` as the sender address.
+2. Set the MySQL connection values, a long unique `JWT_SECRET`, `OWNER_NAME`, `OWNER_EMAIL`, and the public `SITE_URL` in `server/.env`. Email uses SMTP by default (`EMAIL_PROVIDER=smtp`): the example uses Gmail on port 465 with TLS, and Gmail requires a Google App Password for `SMTP_PASSWORD`. If the network blocks SMTP, set `EMAIL_PROVIDER=resend`, configure `RESEND_API_KEY`, and set `EMAIL_FROM` to a sender address verified with Resend. The API sends over HTTPS (port 443). `EMAIL_FROM` may include a display name, for example `Christ In-you <sermons@example.org>`.
    Generate VAPID keys with `npx web-push generate-vapid-keys` from `server`, then set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and a `VAPID_SUBJECT` contact address. Apply the `cicc_push_subscriptions` table schema above. Without these keys, on-site sermon toasts and email alerts continue to work, but browser push is disabled.
 3. After the database and tables exist, run the one-time setup from the `server` directory:
 

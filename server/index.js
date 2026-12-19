@@ -246,18 +246,55 @@ function getDatabaseErrorMessage(error) {
   }
 }
 
+function getEmailConnectionCode(error) {
+  if (typeof error?.code === "string") return error.code;
+  if (typeof error?.cause?.code === "string") return error.cause.code;
+  return null;
+}
+
+function isEmailConnectionError(error) {
+  return (
+    [
+      "ECONNECTION",
+      "ECONNREFUSED",
+      "ECONNRESET",
+      "ETIMEDOUT",
+      "ESOCKET",
+      "EHOSTUNREACH",
+      "ENETUNREACH",
+      "ENOTFOUND",
+      "EAI_AGAIN",
+      "UND_ERR_CONNECT_TIMEOUT",
+      "UND_ERR_SOCKET",
+    ].includes(getEmailConnectionCode(error)) || error?.name === "TimeoutError"
+  );
+}
+
 function getEmailDeliveryError(error) {
   const code = error?.code;
   const responseCode = Number(error?.responseCode);
 
+  if (["EEMAILCONFIG", "ERESENDCONFIG"].includes(code)) return error.message;
+  if (code === "ERESEND" && [401, 403].includes(responseCode)) {
+    return "Resend API authentication failed. Check RESEND_API_KEY.";
+  }
+  if (code === "ERESEND" && responseCode === 422) {
+    return "Resend rejected the sender or recipient. Set EMAIL_FROM to a verified sender and confirm the recipient address.";
+  }
   if (code === "EAUTH" || responseCode === 535) {
     return "Email provider authentication failed. Check SMTP_USER and SMTP_PASSWORD; Gmail requires an App Password.";
   }
-  if (["ECONNECTION", "ECONNREFUSED", "ETIMEDOUT", "ESOCKET"].includes(code)) {
+  if (isEmailConnectionError(error)) {
+    if (process.env.EMAIL_PROVIDER?.trim().toLowerCase() === "resend") {
+      return "Could not connect to Resend over HTTPS. Check internet access and outbound access on port 443.";
+    }
     return "Could not connect to the email provider. Check SMTP_HOST, SMTP_PORT, SMTP_SECURE, and your network.";
   }
   if ([550, 553].includes(responseCode)) {
     return "The email provider rejected the sender or recipient. Check EMAIL_FROM and confirm the recipient address is valid.";
+  }
+  if (code === "ERESEND") {
+    return "Resend could not deliver the message. Check the server logs and Resend dashboard.";
   }
   return "The email provider rejected the message. Check the SMTP configuration and server logs.";
 }
@@ -272,15 +309,9 @@ async function sendSermonEmailWithRetry(subscriber, sermon) {
       await sendSermonEmail({ ...subscriber, sermon });
       return;
     } catch (error) {
-      const isConnectionError = [
-        "ECONNECTION",
-        "ECONNREFUSED",
-        "ETIMEDOUT",
-        "ESOCKET",
-      ].includes(error?.code);
-      if (!isConnectionError || attempt === 1) throw error;
+      if (!isEmailConnectionError(error) || attempt === 1) throw error;
       console.warn("Temporary email connection failure; retrying once:", {
-        code: error.code,
+        code: getEmailConnectionCode(error),
         command: error.command || null,
       });
       await wait(1000);
@@ -380,7 +411,7 @@ async function notifySubscribers(sermon) {
     const message = getEmailDeliveryError(error);
     failuresByMessage.set(message, (failuresByMessage.get(message) || 0) + 1);
     console.error("Sermon email delivery failed:", {
-      code: error?.code || "UNKNOWN",
+      code: getEmailConnectionCode(error) || error?.code || "UNKNOWN",
       responseCode: error?.responseCode || null,
       command: error?.command || null,
     });
