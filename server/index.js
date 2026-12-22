@@ -228,8 +228,18 @@ function requireOwner(req, res, next) {
   }
 }
 
+function getErrorCode(error) {
+  if (typeof error?.code === "string") return error.code;
+  if (!Array.isArray(error?.errors)) return null;
+  for (const nestedError of error.errors) {
+    const code = getErrorCode(nestedError);
+    if (code) return code;
+  }
+  return null;
+}
+
 function getDatabaseErrorMessage(error) {
-  switch (error.code) {
+  switch (getErrorCode(error)) {
     case "ER_BAD_FIELD_ERROR":
       return "The cicc_owners table is missing a required column. Confirm it includes id, name, email, password, and created_at.";
     case "ER_NO_SUCH_TABLE":
@@ -878,11 +888,20 @@ app.use((error, req, res, next) => {
 async function startServer() {
   try {
     await ensureUploadsTable();
-    httpServer.listen(port, () => {
-      console.log(`Server started on http://localhost:${port}`);
+    await new Promise((resolve, reject) => {
+      httpServer.once("error", reject);
+      httpServer.listen(port, () => {
+        httpServer.off("error", reject);
+        resolve();
+      });
     });
+    console.log(`Server started on http://localhost:${port}`);
   } catch (error) {
-    console.error("Failed to start server:", error);
+    const message =
+      error?.code === "EADDRINUSE"
+        ? `Port ${port} is already in use. Stop the other server or set PORT to a free port.`
+        : getDatabaseErrorMessage(error);
+    console.error("Failed to start server:", message, error);
     process.exitCode = 1;
   }
 }
