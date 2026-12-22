@@ -668,8 +668,49 @@ function OwnerLogin() {
   );
 }
 
+function getSermonExpiryDate(sermon) {
+  if (sermon.expires_at) {
+    const expiryDate = new Date(sermon.expires_at);
+    return Number.isNaN(expiryDate.getTime()) ? null : expiryDate;
+  }
+
+  const createdAt = sermon.created_at;
+  const createdDate = new Date(createdAt);
+  if (Number.isNaN(createdDate.getTime())) return null;
+
+  const targetMonth = createdDate.getUTCMonth() + 6;
+  const targetYear = createdDate.getUTCFullYear() + Math.floor(targetMonth / 12);
+  const month = targetMonth % 12;
+  const lastDay = new Date(Date.UTC(targetYear, month + 1, 0)).getUTCDate();
+
+  return new Date(
+    Date.UTC(
+      targetYear,
+      month,
+      Math.min(createdDate.getUTCDate(), lastDay),
+      createdDate.getUTCHours(),
+      createdDate.getUTCMinutes(),
+      createdDate.getUTCSeconds(),
+      createdDate.getUTCMilliseconds(),
+    ),
+  );
+}
+
+function formatTimeUntilExpiry(expiryDate, now) {
+  const remainingMilliseconds = expiryDate.getTime() - now;
+  if (remainingMilliseconds <= 0) {
+    return "Due for automatic deletion; cleanup runs daily";
+  }
+
+  const remainingHours = Math.ceil(remainingMilliseconds / (60 * 60 * 1000));
+  const days = Math.floor(remainingHours / 24);
+  const hours = remainingHours % 24;
+  return `${days}d ${hours}h remaining`;
+}
+
 function OwnerDashboard() {
   const [sermons, setSermons] = useState([]);
+  const [now, setNow] = useState(Date.now);
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
   const [postMethod, setPostMethod] = useState("link");
@@ -689,6 +730,11 @@ function OwnerDashboard() {
   const mediaInputRef = useRef(null);
   const thumbnailInputRef = useRef(null);
   const galleryInputRef = useRef(null);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     async function refreshOwnerData() {
@@ -787,8 +833,12 @@ function OwnerDashboard() {
       ]
         .filter(Boolean)
         .join(" ");
+      const expiryDate = getSermonExpiryDate(data.sermon);
+      const expiryNotice = expiryDate
+        ? ` It is scheduled for automatic deletion after six months (${expiryDate.toLocaleDateString()}); use the delete button in Published sermons to remove it sooner.`
+        : " It is scheduled for automatic deletion after six months; use the delete button in Published sermons to remove it sooner.";
       setNotice(
-        `Sermon posted. ${emailSummary}${pushSummary}.${deliveryIssues ? ` ${deliveryIssues}` : ""}`,
+        `Sermon posted. ${emailSummary}${pushSummary}.${expiryNotice}${deliveryIssues ? ` ${deliveryIssues}` : ""}`,
       );
     } catch (requestError) {
       if (requestError.status === 401) {
@@ -1129,30 +1179,48 @@ function OwnerDashboard() {
               Published sermons <span>{displayedSermons.length}</span>
             </h2>
             {displayedSermons.length ? (
-              displayedSermons.map((sermon) => (
-                <article className="dashboard-sermon" key={sermon.id}>
-                  <div>
-                    <strong>{sermon.title}</strong>
-                    <a href={sermon.url} target="_blank" rel="noreferrer">
-                      {sermon.url}
-                    </a>
-                  </div>
-                  <button
-                    className="dashboard-sermon-delete"
-                    type="button"
-                    onClick={() => handleDeleteSermon(sermon)}
-                    disabled={Boolean(deletingSermonId)}
-                    aria-label={`Delete ${sermon.title}`}
-                    title="Delete sermon"
-                  >
-                    {deletingSermonId === sermon.id ? (
-                      "Deleting..."
-                    ) : (
-                      <i className="bi bi-trash3" aria-hidden="true" />
-                    )}
-                  </button>
-                </article>
-              ))
+              displayedSermons.map((sermon) => {
+                const expiryDate = getSermonExpiryDate(sermon);
+                return (
+                  <article className="dashboard-sermon" key={sermon.id}>
+                    <div>
+                      <strong>{sermon.title}</strong>
+                      <a href={sermon.url} target="_blank" rel="noreferrer">
+                        {sermon.url}
+                      </a>
+                      <p className="dashboard-sermon-expiry">
+                        <i
+                          className="bi bi-hourglass-split"
+                          aria-hidden="true"
+                        />
+                        {expiryDate ? (
+                          <time dateTime={expiryDate.toISOString()}>
+                            Auto-deletes in{" "}
+                            {formatTimeUntilExpiry(expiryDate, now)} ·{" "}
+                            {expiryDate.toLocaleDateString()}
+                          </time>
+                        ) : (
+                          <span>Automatic deletion date unavailable</span>
+                        )}
+                      </p>
+                    </div>
+                    <button
+                      className="dashboard-sermon-delete"
+                      type="button"
+                      onClick={() => handleDeleteSermon(sermon)}
+                      disabled={Boolean(deletingSermonId)}
+                      aria-label={`Delete ${sermon.title}`}
+                      title="Delete sermon"
+                    >
+                      {deletingSermonId === sermon.id ? (
+                        "Deleting..."
+                      ) : (
+                        <i className="bi bi-trash3" aria-hidden="true" />
+                      )}
+                    </button>
+                  </article>
+                );
+              })
             ) : (
               <p className="dashboard-empty">
                 No sermons have been posted yet.

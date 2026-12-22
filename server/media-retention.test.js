@@ -36,9 +36,15 @@ test("removes expired sermon media and gallery rows", async (t) => {
   const result = await cleanupExpiredMedia({ query, uploadDirectory });
 
   assert.deepEqual(result, { removedSermons: 2, removedGalleryImages: 2 });
-  assert.match(queries[0].sql, /INTERVAL 6 MONTH/);
+  assert.match(
+    queries[0].sql,
+    /DATE_ADD\(created_at, INTERVAL 6 MONTH\) <= CURRENT_TIMESTAMP\(6\)/,
+  );
   assert.deepEqual(queries[1].values, [localSermonId, "external-sermon"]);
-  assert.match(queries[2].sql, /INTERVAL 6 MONTH/);
+  assert.match(
+    queries[2].sql,
+    /DATE_ADD\(created_at, INTERVAL 6 MONTH\) <= CURRENT_TIMESTAMP\(6\)/,
+  );
   await assert.rejects(access(mediaPath), { code: "ENOENT" });
   await assert.rejects(access(thumbnailPath), { code: "ENOENT" });
 });

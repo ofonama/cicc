@@ -31,7 +31,7 @@ export async function cleanupExpiredMedia({ query, uploadDirectory }) {
   const expiredSermons = await query(`
     SELECT id, \`URL\` AS url
     FROM cicc_sermons
-    WHERE created_at <= DATE_SUB(CURRENT_TIMESTAMP(6), INTERVAL 6 MONTH)
+    WHERE DATE_ADD(created_at, INTERVAL 6 MONTH) <= CURRENT_TIMESTAMP(6)
   `);
   const sermonIds = [];
 
@@ -59,7 +59,7 @@ export async function cleanupExpiredMedia({ query, uploadDirectory }) {
 
   const galleryResult = await query(`
     DELETE FROM uploads
-    WHERE created_at <= DATE_SUB(CURRENT_TIMESTAMP(6), INTERVAL 6 MONTH)
+    WHERE DATE_ADD(created_at, INTERVAL 6 MONTH) <= CURRENT_TIMESTAMP(6)
   `);
 
   return {

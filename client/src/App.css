@@ -1191,6 +1191,26 @@
   text-decoration: none;
 }
 
+.dashboard-sermon > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.dashboard-sermon-expiry {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 9px 0 0;
+  color: #856332;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.dashboard-sermon-expiry i {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
 .dashboard-sermon-delete {
   flex: 0 0 auto;
   border: 1px solid #e8caca;

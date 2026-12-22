@@ -503,6 +503,17 @@ async function publishSermon(req, res, next) {
       [sermon.id, sermon.title, sermon.url],
     );
     inserted = true;
+    const [sermonDates] = await query(
+      `SELECT created_at, DATE_ADD(created_at, INTERVAL 6 MONTH) AS expires_at
+       FROM cicc_sermons
+       WHERE id = ?
+       LIMIT 1`,
+      [sermon.id],
+    );
+    if (sermonDates) {
+      sermon.created_at = sermonDates.created_at;
+      sermon.expires_at = sermonDates.expires_at;
+    }
     const notificationUrl = sermon.url.startsWith("/uploads/")
       ? new URL(sermon.url, process.env.SITE_URL || "http://localhost:5173")
           .href
@@ -528,7 +539,7 @@ app.get("/", (req, res) => {
 app.get("/api/sermons", async (req, res, next) => {
   try {
     const sermons = await query(
-      "SELECT id, created_at, title, `URL` AS url FROM cicc_sermons ORDER BY created_at DESC",
+      "SELECT id, created_at, DATE_ADD(created_at, INTERVAL 6 MONTH) AS expires_at, title, `URL` AS url FROM cicc_sermons ORDER BY created_at DESC",
     );
     res.json({ sermons });
   } catch (error) {
