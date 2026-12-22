@@ -15,6 +15,7 @@ import webpush from "web-push";
 import { Server } from "socket.io";
 import { query } from "./database.js";
 import { sendSermonEmail, sendSubscriberWelcomeEmail } from "./email.js";
+import { cleanupExpiredMedia } from "./media-retention.js";
 
 const app = express();
 const port = Number(process.env.PORT || 3700);
@@ -32,6 +33,7 @@ const uploadDirectory =
 const galleryDirectory = join(uploadDirectory, "gallery");
 const maxMediaSize = 700 * 1024 * 1024;
 const maxThumbnailSize = 10 * 1024 * 1024;
+const mediaCleanupInterval = 24 * 60 * 60 * 1000;
 const pushConfigured = Boolean(
   process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY,
 );
@@ -885,6 +887,33 @@ app.use((error, req, res, next) => {
   res.status(500).json({ error: getDatabaseErrorMessage(error) });
 });
 
+function scheduleMediaCleanup() {
+  const runCleanup = async () => {
+    try {
+      const { removedSermons, removedGalleryImages } =
+        await cleanupExpiredMedia({ query, uploadDirectory });
+      if (removedSermons) {
+        io.emit("sermon:updated", { removed: true });
+      }
+      if (removedGalleryImages) {
+        io.emit("gallery:updated", { updated: true });
+      }
+      if (removedSermons || removedGalleryImages) {
+        console.log("Expired media removed:", {
+          sermons: removedSermons,
+          galleryImages: removedGalleryImages,
+        });
+      }
+    } catch (error) {
+      console.error("Automatic media cleanup failed:", error);
+    }
+    const timer = setTimeout(runCleanup, mediaCleanupInterval);
+    timer.unref();
+  };
+
+  void runCleanup();
+}
+
 async function startServer() {
   try {
     await ensureUploadsTable();
@@ -896,6 +925,7 @@ async function startServer() {
       });
     });
     console.log(`Server started on http://localhost:${port}`);
+    scheduleMediaCleanup();
   } catch (error) {
     const message =
       error?.code === "EADDRINUSE"

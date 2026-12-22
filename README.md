@@ -92,5 +92,7 @@ Visitors see an on-site toast when a new sermon is published. Email subscribers 
 
 The owner may publish an external sermon URL or upload MP4, WebM, OGG, MOV, MP3, M4A, WAV, or FLAC media files (maximum 700 MB each). Video thumbnails are generated from the recording in the owner's browser; the owner may instead choose a JPEG cover image. Audio uploads require a JPEG cover image. Uploaded media and thumbnails are written to `server/uploads` by default; `MEDIA_UPLOAD_DIR` may be set to an absolute persistent storage path. Back up this directory with the database. In production, the web server/reverse proxy must allow request bodies up to at least 700 MB, route `/uploads/*` requests to the Express API, and store uploads on persistent storage.
 
+The API checks for expired media when it starts and every 24 hours while running. Sermons at least six months old and their uploaded media and thumbnails are deleted; gallery images at least six months old are removed from the `uploads` table.
+
 The hero image uses a sample Unsplash URL. Replace it where marked in `client/src/App.jsx`. The map points to the supplied Magboro town-level location; add the church's exact street address later for more precise directions. Page copy is starter content and should be updated with the church's confirmed history, service times, ministry details, and contact information.
 # cicc
